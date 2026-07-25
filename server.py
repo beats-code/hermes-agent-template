@@ -1921,7 +1921,16 @@ async def route_setup_404(request: Request) -> Response:
 
 # ── App lifecycle ─────────────────────────────────────────────────────────────
 async def auto_start():
-    if is_config_complete():
+    # FORCE_GATEWAY_AUTOSTART: start the gateway on boot even when
+    # is_config_complete() says no. That check only recognizes API-key
+    # providers (plus xAI OAuth) and a non-empty LLM_MODEL — a deployment
+    # configured with an OAuth provider it does not know (e.g. openai-codex)
+    # runs fine when started manually but stays dead after every redeploy.
+    # Opt-in via env so the default behavior is unchanged.
+    force = os.environ.get("FORCE_GATEWAY_AUTOSTART", "").lower() in ("1", "true", "yes")
+    if force or is_config_complete():
+        if force and not is_config_complete():
+            print("[server] FORCE_GATEWAY_AUTOSTART set — starting gateway despite incomplete config check.", flush=True)
         asyncio.create_task(gw.start())
     else:
         print("[server] Config incomplete — gateway not started. Configure provider + model in the admin UI.", flush=True)
